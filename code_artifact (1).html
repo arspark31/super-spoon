@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>コーデ＆QRカタログ管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <style>
+    :root {
+      --bg-pop: #fdf2f8;
+      --pink-primary: #ec4899;
+      --pink-soft: #f472b6;
+    }
+    body {
+      font-family: 'Noto Sans JP', 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(244, 114, 182, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(236, 72, 153, 0.12), transparent 45%),
+        #fdf2f8;
+      color: #1f2937;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .modal-backdrop {
+      background: rgba(31, 24, 29, 0.56);
+      backdrop-filter: blur(4px);
+    }
+    .card-shadow {
+      box-shadow: 0 12px 32px -8px rgba(236, 72, 153, 0.16), 0 4px 12px -2px rgba(0, 0, 0, 0.06);
+    }
+    .part-card {
+      border: 1.5px solid #e5e7eb;
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+    }
+    .qr-box canvas,
+    .qr-box img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+    /* Custom subtle scrollbar for horizontal part strips on narrow screens */
+    .parts-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .parts-scroll::-webkit-scrollbar-thumb {
+      background: #f9a8d4;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <!-- トップヘッダー＆ツールバー -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-pink-100">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-pink-400 text-white flex items-center justify-center font-extrabold text-sm shadow-md shadow-pink-200">
+            QR
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">コーデ＆QRカタログ管理</h1>
+            <p class="text-xs text-gray-500">プリマジ / ひみつのアイプリ / おねがいアイプリ</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btnAddOutfit"
+            type="button"
+            class="px-4 py-2 rounded-full bg-pink-500 hover:bg-pink-600 text-white text-xs sm:text-sm font-bold shadow-sm transition"
+          >
+            + コーデを追加
+          </button>
+          <button
+            id="btnExportJson"
+            type="button"
+            class="px-3.5 py-2 rounded-full bg-white hover:bg-pink-50 text-gray-700 border border-pink-200 text-xs sm:text-sm font-bold transition"
+          >
+            JSON書出
+          </button>
+          <label class="cursor-pointer px-3.5 py-2 rounded-full bg-white hover:bg-pink-50 text-gray-700 border border-pink-200 text-xs sm:text-sm font-bold transition">
+            <span>JSON読込</span>
+            <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+          </label>
+          <button
+            id="btnResetSample"
+            type="button"
+            class="px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs sm:text-sm font-bold transition"
+          >
+            初期化
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="コーデ名・品番・パーツで検索..."
+          class="w-full sm:w-72 px-4 py-2 rounded-full bg-pink-50/70 border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 text-sm"
+        />
+        <div id="filterChips" class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 flex-1"></div>
+        <span id="countBadge" class="text-xs font-bold text-gray-500 shrink-0">0件表示</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- トースト通知 -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-[70] max-w-sm">
+    <div class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-gray-900 text-white text-xs sm:text-sm font-bold shadow-xl">
+      <span id="toastText"></span>
+      <button id="toastClose" type="button" class="text-pink-300 hover:text-white font-extrabold">✕</button>
+    </div>
+  </div>
+
+  <!-- メイン一覧 -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+    <div id="catalogGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+    <div id="emptyState" class="hidden text-center py-16 bg-white rounded-3xl border border-pink-100 card-shadow">
+      <p class="text-base font-extrabold text-gray-800 mb-2">該当するコーデがありません</p>
+      <p class="text-sm text-gray-500 mb-5">検索条件を変更するか、新しいコーデを追加してください。</p>
+      <button
+        id="emptyAddBtn"
+        type="button"
+        class="px-5 py-2.5 rounded-full bg-pink-500 hover:bg-pink-600 text-white text-sm font-bold"
+      >
+        + コーデを追加
+      </button>
+    </div>
+  </main>
+
+  <!-- 詳細モーダル -->
+  <div
+    id="detailModal"
+    class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="relative w-full max-w-2xl bg-white rounded-3xl p-5 sm:p-7 card-shadow my-auto">
+      <button
+        id="detailCloseBtn"
+        type="button"
+        aria-label="閉じる"
+        class="absolute top-4 right-4 w-10 h-10 rounded-full bg-pink-500 hover:bg-pink-600 text-white font-extrabold text-lg flex items-center justify-center shadow-md"
+      >
+        ✕
+      </button>
+
+      <div class="text-center pr-8">
+        <p id="detailSeries" class="text-xs sm:text-sm font-bold text-gray-500"></p>
+        <h2 id="detailTitle" class="text-xl sm:text-2xl font-extrabold text-gray-900 mt-1"></h2>
+      </div>
+
+      <div class="my-5 flex justify-center">
+        <div class="w-56 sm:w-64 aspect-[4/5] rounded-2xl bg-pink-50/50 p-3 flex items-center justify-center">
+          <img id="detailImage" src="" alt="" class="max-w-full max-h-full object-contain" />
+        </div>
+      </div>
+
+      <div id="detailPartsRow" class="parts-scroll flex gap-3 overflow-x-auto pb-2 justify-start sm:justify-center"></div>
+
+      <div class="mt-5 pt-4 border-t border-pink-100 flex items-center justify-end gap-2.5">
+        <button
+          id="detailDeleteBtn"
+          type="button"
+          class="px-4 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-sm"
+        >
+          削除
+        </button>
+        <button
+          id="detailEditBtn"
+          type="button"
+          class="px-5 py-2 rounded-full bg-pink-500 hover:bg-pink-600 text-white font-bold text-sm"
+        >
+          編集
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 追加・編集モーダル -->
+  <div
+    id="editModal"
+    class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="relative w-full max-w-2xl bg-white rounded-3xl p-5 sm:p-7 card-shadow my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="editModalTitle" class="text-lg sm:text-xl font-extrabold text-gray-900">コーデを追加</h2>
+        <button
+          id="editCloseBtn"
+          type="button"
+          aria-label="閉じる"
+          class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold flex items-center justify-center"
+        >
+          ✕
+        </button>
+      </div>
+
+      <form id="outfitForm" class="space-y-4">
+        <input id="editId" type="hidden" />
+        <div>
+          <label for="editCategory" class="block text-xs font-bold text-gray-700 mb-1">
+            シリーズ
+          </label>
+          <select
+            id="editCategory"
+            required
+            class="w-full px-4 py-2.5 rounded-xl border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 text-sm bg-white font-bold"
+          >
+            <option value="プリマジ">プリマジ</option>
+            <option value="ひみつのアイプリ">ひみつのアイプリ</option>
+            <option value="おねがいアイプリ">おねがいアイプリ</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="editTitle" class="block text-xs font-bold text-gray-700 mb-1">
+            コーデ名 / タイトル
+          </label>
+          <input
+            id="editTitle"
+            type="text"
+            required
+            placeholder="例: えいえんのおしゃれプリンセス"
+            class="w-full px-4 py-2.5 rounded-xl border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 text-sm"
+          />
+        </div>
+
+        <!-- メイン画像 -->
+        <div class="p-4 rounded-2xl bg-pink-50/60 border border-pink-100 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <span class="text-xs font-bold text-gray-700">メイン画像（ファイル選択またはURL）</span>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-pink-100 text-pink-600 border border-pink-200 text-xs font-bold transition">
+              <span>📁 画像を選択</span>
+              <input id="editImageFile" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+          <input
+            id="editImageUrl"
+            type="text"
+            placeholder="画像URL または Data URL（ファイル選択で自動入力）"
+            class="w-full px-3.5 py-2 rounded-xl bg-white border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 text-xs sm:text-sm"
+          />
+          <div class="flex items-center gap-3">
+            <img
+              id="editImagePreview"
+              src=""
+              alt="プレビュー"
+              class="w-16 h-20 object-contain rounded-xl bg-white border border-pink-100 p-1"
+            />
+            <button
+              id="clearMainImageBtn"
+              type="button"
+              class="text-xs font-semibold text-gray-500 hover:text-rose-600 underline"
+            >
+              SVGサンプル画像に戻す
+            </button>
+          </div>
+        </div>
+
+        <!-- パーツ動的リスト -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-gray-700">パーツ・QRコード一覧</span>
+            <button
+              id="addPartBtn"
+              type="button"
+              class="px-3 py-1.5 rounded-full bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold transition"
+            >
+              + パーツを追加
+            </button>
+          </div>
+          <div id="partsEditorList" class="space-y-3">
+            <!-- JSでパーツ行を描画 -->
+          </div>
+        </div>
+
+        <div class="pt-3 flex items-center justify-end gap-2.5 border-t border-pink-100">
+          <button
+            id="editCancelBtn"
+            type="button"
+            class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm transition"
+          >
+            キャンセル
+          </button>
+          <button
+            type="submit"
+            class="px-6 py-2.5 rounded-full bg-pink-500 hover:bg-pink-600 text-white font-bold text-sm shadow-md shadow-pink-200 transition"
+          >
+            保存する
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 確認ダイアログ（confirm()代替） -->
+  <div
+    id="confirmModal"
+    class="hidden fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-sm bg-white rounded-3xl p-6 card-shadow text-center">
+      <h3 id="confirmTitle" class="text-lg font-extrabold text-gray-900 mb-2">確認</h3>
+      <p id="confirmMessage" class="text-sm text-gray-600 mb-5"></p>
+      <div class="flex justify-center gap-3">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-full bg-gray-100 text-gray-700 font-bold text-sm">
+          キャンセル
+        </button>
+        <button id="confirmOkBtn" type="button" class="px-5 py-2 rounded-full bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm">
+          実行する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * コーデ＆QRカタログ管理アプリ
+     * - localStorage 自動保存
+     * - JSON 書き出し / 読み込み / サンプル初期化
+     */
+    const STORAGE_KEY = 'coord_qr_catalog_v2';
+    const LEGACY_STORAGE_KEY = 'coord_qr_catalog_v1';
+    const PRIMARY_CATEGORIES = ['すべて', 'プリマジ', 'ひみつのアイプリ', 'おねがいアイプリ'];
+    const PART_PRESETS = ['アクセ', 'ワンピ', 'トップス', 'ボトムス', 'シューズ'];
+
+    // SVGアートワーク生成（外部画像なしでも美しく表示）
+    function makePrincessSvgDataUrl() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440">
+        <defs>
+          <linearGradient id="skirtGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fbcfe8"/>
+            <stop offset="55%" stop-color="#f472b6"/>
+            <stop offset="100%" stop-color="#ec4899"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="180" cy="410" rx="86" ry="12" fill="#fce7f3"/>
+        <path d="M125 220 Q180 205 235 220 L292 385 Q180 412 68 385 Z" fill="url(#skirtGrad)" stroke="#db2777" stroke-width="3"/>
+        <path d="M98 275 Q180 308 262 275 L275 320 Q180 352 85 320 Z" fill="#fdf2f8" opacity="0.9"/>
+        <path d="M142 145 L218 145 L234 222 L126 222 Z" fill="#f9a8d4" stroke="#db2777" stroke-width="3"/>
+        <circle cx="180" cy="108" r="42" fill="#fff1f2" stroke="#db2777" stroke-width="3"/>
+        <path d="M138 96 C110 70, 96 125, 126 155" fill="#1e1b4b" stroke="#312e81" stroke-width="4"/>
+        <path d="M222 96 C250 70, 264 125, 234 155" fill="#1e1b4b" stroke="#312e81" stroke-width="4"/>
+        <circle cx="164" cy="110" r="6" fill="#1d4ed8"/>
+        <circle cx="196" cy="110" r="6" fill="#1d4ed8"/>
+        <path d="M156 68 L180 42 L204 68 L194 80 L166 80 Z" fill="#f472b6" stroke="#be185d" stroke-width="2.5"/>
+        <text x="180" y="366" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#831843">SAMPLE ART</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function makeGothicCardSvgDataUrl() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420">
+        <rect x="16" y="16" width="288" height="388" rx="22" fill="#1e1b4b" stroke="#f472b6" stroke-width="5"/>
+        <circle cx="75" cy="95" r="24" fill="#f8fafc" opacity="0.92"/>
+        <circle cx="248" cy="115" r="20" fill="#f8fafc" opacity="0.92"/>
+        <path d="M105 235 L215 235 L258 355 L62 355 Z" fill="#312e81" stroke="#c084fc" stroke-width="3"/>
+        <path d="M122 165 L198 165 L212 235 L108 235 Z" fill="#111827" stroke="#f472b6" stroke-width="3"/>
+        <circle cx="160" cy="128" r="38" fill="#fef3c7" stroke="#f472b6" stroke-width="3"/>
+        <circle cx="146" cy="128" r="5.5" fill="#be185d"/>
+        <circle cx="174" cy="128" r="5.5" fill="#be185d"/>
+        <rect x="34" y="328" width="252" height="46" rx="14" fill="#ec4899"/>
+        <text x="160" y="357" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">ゴーストゴシックブラック</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    const SAMPLE_OUTFITS = [
+      {
+        id: 'sample-primagi-9',
+        category: 'プリマジ',
+        subSeries: 'スタジオ第9章',
+        title: 'えいえんのおしゃれプリンセス',
+        image: makePrincessSvgDataUrl(),
+        parts: [
+          { label: 'トップス', code: 'P-435', qrPayload: 'PRIMAGI:P-435', qrImage: '' },
+          { label: 'ボトムス', code: 'P-436', qrPayload: 'PRIMAGI:P-436', qrImage: '' },
+          { label: 'シューズ', code: 'P-437', qrPayload: 'PRIMAGI:P-437', qrImage: '' },
+          { label: 'アクセ', code: 'P-438', qrPayload: 'PRIMAGI:P-438', qrImage: '' }
+        ]
+      },
+      {
+        id: 'sample-aipri-3',
+        category: 'おねがいアイプリ',
+        subSeries: 'おねがいアイプリグミ',
+        title: 'vol.3 ゴーストゴシックブラック',
+        image: makeGothicCardSvgDataUrl(),
+        parts: [
+          { label: 'ワンピース', code: 'OG3-002', qrPayload: 'AIPRI:OG3-002', qrImage: '' },
+          { label: 'シューズ', code: 'OG3-003', qrPayload: 'AIPRI:OG3-003', qrImage: '' },
+          { label: 'アクセ', code: 'OG3-004', qrPayload: 'AIPRI:OG3-004', qrImage: '' }
+        ]
+      }
+    ];
+
+    let outfits = [];
+    let selectedCategory = 'すべて';
+    let searchQuery = '';
+    let currentDetailId = null;
+    let pendingConfirmCallback = null;
+
+    function normalizeCategory(rawCategory, rawSeries = '') {
+      const candidate = `${rawCategory || ''} ${rawSeries || ''}`;
+      if (candidate.includes('おねがいアイプリ')) return 'おねがいアイプリ';
+      if (candidate.includes('ひみつのアイプリ')) return 'ひみつのアイプリ';
+      if (candidate.includes('プリマジ')) return 'プリマジ';
+      return 'プリマジ';
+    }
+
+    function normalizeOutfitRecord(item) {
+      const legacySeries = typeof item.series === 'string' ? item.series : '';
+      const category = normalizeCategory(item.category, legacySeries);
+      let subSeries = typeof item.subSeries === 'string' ? item.subSeries.trim() : '';
+      if (!subSeries && legacySeries) {
+        const parts = legacySeries.split('/').map((s) => s.trim()).filter(Boolean);
+        subSeries = parts.length > 1 ? parts.slice(1).join(' / ') : legacySeries.replace(/^(プリマジ|ひみつのアイプリ|おねがいアイプリ)\s*\/?\s*/, '');
+      }
+      return {
+        id: item.id || `outfit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        category,
+        subSeries,
+        title: item.title || '',
+        image: item.image || makePrincessSvgDataUrl(),
+        parts: Array.isArray(item.parts) ? item.parts : []
+      };
+    }
+
+    function formatCategorySubSeries(outfit) {
+      return outfit.subSeries ? `${outfit.category} / ${outfit.subSeries}` : outfit.category;
+    }
+
+    // ユーティリティ: トースト通知
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastText').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => banner.classList.add('hidden'), 3200);
+    }
+
+    // ユーティリティ: 確認モーダル
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmCallback = onOk;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      pendingConfirmCallback = null;
+      document.getElementById('confirmModal').classList.add('hidden');
+    }
+
+    // データ保存＆読み込み
+    function saveOutfits() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(outfits));
+      } catch (err) {
+        showToast('保存容量の上限に達した可能性があります（画像を小さくしてください）。');
+      }
+    }
+
+    function loadOutfits() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (!raw) {
+          outfits = structuredClone(SAMPLE_OUTFITS);
+          saveOutfits();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || !parsed.length) {
+          outfits = structuredClone(SAMPLE_OUTFITS);
+        } else {
+          outfits = parsed.map(normalizeOutfitRecord);
+        }
+        saveOutfits();
+      } catch {
+        outfits = structuredClone(SAMPLE_OUTFITS);
+      }
+    }
+
+    // QRコード描画（アップロード画像優先 → QRCode.js → SVGフォールバック）
+    function renderQrIntoContainer(container, part, size = 128) {
+      container.innerHTML = '';
+      if (part.qrImage) {
+        const img = document.createElement('img');
+        img.src = part.qrImage;
+        img.alt = `${part.label} QRコード`;
+        img.onerror = () => renderGeneratedQr(container, part.code || part.label || 'QR', size);
+        container.appendChild(img);
+        return;
+      }
+      const payload = (part.code || part.label || 'ITEM').trim();
+      renderGeneratedQr(container, payload, size);
+    }
+
+    function renderGeneratedQr(container, text, size) {
+      if (typeof QRCode !== 'undefined') {
+        try {
+          const holder = document.createElement('div');
+          new QRCode(holder, {
+            text: text,
+            width: size,
+            height: size,
+            colorDark: '#111827',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+          container.appendChild(holder);
+          return;
+        } catch {
+          // フォールバックへ
+        }
+      }
+      // 決定論的フォールバックSVG
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const cells = 15;
+      let rects = '';
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          const isFinder = (x < 3 && y < 3) || (x >= cells - 3 && y < 3) || (x < 3 && y >= cells - 3);
+          const bit = isFinder ? 1 : (((hash >> ((x * 7 + y * 13) % 24)) ^ (x * y)) & 1);
+          if (bit) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="#111827"/>`;
+        }
+      }
+      container.innerHTML = `<svg viewBox="0 0 ${cells} ${cells}" class="w-full h-full bg-white">${rects}</svg>`;
+    }
+
+    // フィルターチップ描画
+    // フィルターチップ描画（固定4カテゴリ）
+    function renderFilterChips() {
+      const container = document.getElementById('filterChips');
+      container.innerHTML = '';
+
+      PRIMARY_CATEGORIES.forEach((category) => {
+        const btn = document.createElement('button');
+        const active = selectedCategory === category;
+        btn.type = 'button';
+        btn.textContent = category;
+        btn.className = active
+          ? 'px-3.5 py-1.5 rounded-full bg-pink-500 text-white text-xs font-bold whitespace-nowrap shadow-sm'
+          : 'px-3.5 py-1.5 rounded-full bg-white hover:bg-pink-50 text-gray-600 border border-pink-200 text-xs font-semibold whitespace-nowrap transition';
+        btn.addEventListener('click', () => {
+          selectedCategory = category;
+          renderFilterChips();
+          renderCatalog();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    // カタロググリッド描画
+    function renderCatalog() {
+      const grid = document.getElementById('catalogGrid');
+      const empty = document.getElementById('emptyState');
+      const badge = document.getElementById('countBadge');
+
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = outfits.filter((item) => {
+        const matchCategory = selectedCategory === 'すべて' || item.category === selectedCategory;
+        if (!matchCategory) return false;
+        if (!q) return true;
+        const inMeta = `${item.category} ${item.subSeries || ''} ${item.title}`.toLowerCase().includes(q);
+        const inParts = (item.parts || []).some(
+          (p) => `${p.label} ${p.code} ${p.qrPayload || ''}`.toLowerCase().includes(q)
+        );
+        return inMeta || inParts;
+      });
+
+      badge.textContent = `${filtered.length}件表示`;
+      grid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      filtered.forEach((outfit) => {
+        const card = document.createElement('article');
+        card.className =
+          'group bg-white rounded-3xl p-4 border border-pink-100 card-shadow hover:-translate-y-0.5 transition cursor-pointer flex flex-col';
+        card.innerHTML = `
+          <div class="w-full aspect-[4/3] rounded-2xl bg-pink-50/60 flex items-center justify-center overflow-hidden mb-3.5 p-2">
+            <img src="${escapeAttr(outfit.image)}" alt="${escapeAttr(outfit.title)}" class="w-full h-full object-contain group-hover:scale-[1.03] transition" />
+          </div>
+          <p class="text-xs font-bold text-gray-400 truncate">${escapeHtml(formatCategorySubSeries(outfit))}</p>
+          <h3 class="text-base font-extrabold text-gray-900 mt-0.5 line-clamp-1">${escapeHtml(outfit.title)}</h3>
+          <div class="mt-3 flex flex-wrap gap-1.5">
+            ${(outfit.parts || [])
+              .map(
+                (p) =>
+                  `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pink-50 text-pink-700 text-[11px] font-bold border border-pink-100">
+                    <span>${escapeHtml(p.label)}</span>
+                    <span class="text-gray-500 font-semibold">${escapeHtml(p.code || '')}</span>
+                  </span>`
+              )
+              .join('')}
+          </div>
+        `;
+        card.addEventListener('click', () => openDetailModal(outfit.id));
+        grid.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/'/g, '&#39;');
+    }
+
+    // 詳細モーダル開閉
+    function openDetailModal(id) {
+      const outfit = outfits.find((o) => o.id === id);
+      if (!outfit) return;
+      currentDetailId = id;
+
+      document.getElementById('detailSeries').textContent = formatCategorySubSeries(outfit);
+      document.getElementById('detailTitle').textContent = outfit.title || '';
+      const img = document.getElementById('detailImage');
+      img.src = outfit.image || makePrincessSvgDataUrl();
+      img.alt = outfit.title || '';
+
+      const partsRow = document.getElementById('detailPartsRow');
+      partsRow.innerHTML = '';
+
+      (outfit.parts || []).forEach((part) => {
+        const card = document.createElement('div');
+        card.className = 'part-card shrink-0 w-[132px] sm:w-[144px] p-3 flex flex-col items-center relative';
+
+        const labelBadge = document.createElement('div');
+        labelBadge.className =
+          'w-full text-center py-1 rounded-lg bg-pink-500 text-white text-xs font-extrabold mb-2.5';
+        labelBadge.textContent = part.label || 'パーツ';
+        card.appendChild(labelBadge);
+
+        const qrBox = document.createElement('div');
+        qrBox.className = 'qr-box w-24 h-24 sm:w-28 sm:h-28 p-1 bg-white';
+        renderQrIntoContainer(qrBox, part, 128);
+        card.appendChild(qrBox);
+
+        const codeText = document.createElement('p');
+        codeText.className = 'mt-2 text-xs sm:text-sm font-extrabold text-gray-800 tracking-wide';
+        codeText.textContent = part.code || '';
+        card.appendChild(codeText);
+
+        partsRow.appendChild(card);
+      });
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+      currentDetailId = null;
+    }
+
+    // パーツ編集行の描画
+    function createPartEditorRow(part = {}) {
+      const row = document.createElement('div');
+      row.className = 'part-editor-row p-3.5 rounded-2xl bg-pink-50/50 border border-pink-100 space-y-2.5';
+
+      const normalizedLabel = part.label === 'ワンピース' ? 'ワンピ' : (part.label || 'トップス');
+      const presetOptions = PART_PRESETS.map((preset) => {
+        const selected = normalizedLabel === preset ? 'selected' : '';
+        return `<option value="${escapeAttr(preset)}" ${selected}>${escapeHtml(preset)}</option>`;
+      }).join('');
+      const hasCustomLabel = normalizedLabel && !PART_PRESETS.includes(normalizedLabel);
+
+      row.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold text-pink-600">パーツ設定</span>
+          <button type="button" class="remove-part-btn text-xs font-bold text-rose-500 hover:text-rose-700">
+            削除
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-gray-600 mb-1">パーツ種別</label>
+            <select class="part-label w-full px-3 py-2 rounded-xl bg-white border border-pink-200 text-xs sm:text-sm font-bold">
+              ${presetOptions}
+              ${hasCustomLabel ? `<option value="${escapeAttr(normalizedLabel)}" selected>${escapeHtml(normalizedLabel)}</option>` : ''}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-gray-600 mb-1">品番</label>
+            <input
+              type="text"
+              value="${escapeAttr(part.code || '')}"
+              placeholder="例: P-435"
+              class="part-code w-full px-3 py-2 rounded-xl bg-white border border-pink-200 text-xs sm:text-sm"
+            />
+          </div>
+          <div class="flex flex-col justify-end">
+            <label class="block text-[11px] font-bold text-gray-600 mb-1">QRコード画像</label>
+            <div class="flex items-center gap-2">
+              <img
+                src="${escapeAttr(part.qrImage || '')}"
+                alt="QRプレビュー"
+                class="part-qr-preview ${part.qrImage ? '' : 'hidden'} w-10 h-10 rounded-lg object-contain bg-white border border-pink-200 p-0.5 shrink-0"
+              />
+              <label class="cursor-pointer px-3 py-2 rounded-xl bg-white hover:bg-pink-100 text-pink-600 border border-pink-200 text-xs font-bold whitespace-nowrap">
+                <span>📁 QRをアップロード</span>
+                <input type="file" accept="image/*" class="part-qr-file hidden" />
+              </label>
+              <button type="button" class="clear-qr-image-btn text-[11px] font-semibold text-gray-500 hover:text-rose-600 underline whitespace-nowrap">
+                解除
+              </button>
+            </div>
+          </div>
+        </div>
+        <input type="hidden" class="part-qr-image" value="${escapeAttr(part.qrImage || '')}" />
+      `;
+
+      const fileInput = row.querySelector('.part-qr-file');
+      const hiddenQr = row.querySelector('.part-qr-image');
+      const previewImg = row.querySelector('.part-qr-preview');
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          hiddenQr.value = dataUrl;
+          previewImg.src = dataUrl;
+          previewImg.classList.remove('hidden');
+          showToast('QR画像を読み込みました。');
+        };
+        reader.onerror = () => showToast('QR画像の読み込みに失敗しました。');
+        reader.readAsDataURL(file);
+      });
+
+      row.querySelector('.clear-qr-image-btn').addEventListener('click', () => {
+        hiddenQr.value = '';
+        fileInput.value = '';
+        previewImg.src = '';
+        previewImg.classList.add('hidden');
+        showToast('QR画像を解除しました。');
+      });
+
+      row.querySelector('.clear-qr-image-btn').addEventListener('click', () => {
+        hiddenQr.value = '';
+        fileInput.value = '';
+        showToast('QR画像を解除しました（テキストから自動生成されます）。');
+      });
+
+      row.querySelector('.remove-part-btn').addEventListener('click', () => {
+        const list = document.getElementById('partsEditorList');
+        if (list.children.length <= 1) {
+          showToast('パーツは最低1つ必要です。');
+          return;
+        }
+        row.remove();
+      });
+
+      return row;
+    }
+
+    // 追加・編集モーダル開閉
+    function openEditModal(outfit = null) {
+      const form = document.getElementById('outfitForm');
+      form.reset();
+
+      const isEdit = Boolean(outfit);
+      document.getElementById('editModalTitle').textContent = isEdit ? 'コーデを編集' : 'コーデを追加';
+      document.getElementById('editId').value = isEdit ? outfit.id : '';
+      document.getElementById('editCategory').value = isEdit ? normalizeCategory(outfit.category, outfit.subSeries) : 'プリマジ';
+      document.getElementById('editTitle').value = isEdit ? outfit.title || '' : '';
+
+      const defaultImg = makePrincessSvgDataUrl();
+      const imageUrl = isEdit && outfit.image ? outfit.image : defaultImg;
+      document.getElementById('editImageUrl').value = imageUrl;
+      document.getElementById('editImagePreview').src = imageUrl;
+
+      const list = document.getElementById('partsEditorList');
+      list.innerHTML = '';
+      const parts = isEdit && Array.isArray(outfit.parts) && outfit.parts.length
+        ? outfit.parts
+        : [{ label: 'トップス', code: '', qrPayload: '', qrImage: '' }];
+      parts.forEach((p) => list.appendChild(createPartEditorRow(p)));
+
+      document.getElementById('editModal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    // フォーム保存
+    function handleSaveOutfit(e) {
+      e.preventDefault();
+
+      const id = document.getElementById('editId').value.trim();
+      const category = normalizeCategory(document.getElementById('editCategory').value);
+      const title = document.getElementById('editTitle').value.trim();
+      const image = document.getElementById('editImageUrl').value.trim() || makePrincessSvgDataUrl();
+
+      if (!title) {
+        showToast('コーデ名を入力してください。');
+        return;
+      }
+
+      const parts = Array.from(document.querySelectorAll('#partsEditorList .part-editor-row')).map((row) => ({
+        label: row.querySelector('.part-label').value.trim() || 'パーツ',
+        code: row.querySelector('.part-code').value.trim(),
+        qrImage: row.querySelector('.part-qr-image').value.trim()
+      }));
+
+      const existing = id ? outfits.find((o) => o.id === id) : null;
+      const record = {
+        id: id || `outfit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        category,
+        subSeries: existing?.subSeries || '',
+        title,
+        image,
+        parts
+      };
+
+      if (existing) {
+        outfits = outfits.map((o) => (o.id === id ? record : o));
+        showToast('コーデを更新しました。');
+      } else {
+        outfits.unshift(record);
+        showToast('コーデを追加しました。');
+      }
+
+      saveOutfits();
+      renderCatalog();
+      closeEditModal();
+
+      if (currentDetailId === record.id) {
+        openDetailModal(record.id);
+      }
+    }
+
+    // JSON書き出し
+    function exportJson() {
+      try {
+        const blob = new Blob([JSON.stringify(outfits, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `coord-qr-catalog-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSONファイルを書き出しました。');
+      } catch {
+        showToast('JSON書き出しに失敗しました。');
+      }
+    }
+
+    // JSON読み込み
+    function importJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '[]'));
+          if (!Array.isArray(parsed)) {
+            showToast('配列形式のJSONファイルを選択してください。');
+            return;
+          }
+          outfits = parsed.map(normalizeOutfitRecord);
+          saveOutfits();
+          selectedCategory = 'すべて';
+          renderFilterChips();
+          renderCatalog();
+          showToast(`${outfits.length}件のデータを読み込みました。`);
+        } catch {
+          showToast('JSONの解析に失敗しました。');
+        }
+      };
+      reader.onerror = () => showToast('ファイルの読み込みに失敗しました。');
+      reader.readAsText(file);
+    }
+
+    // イベント登録
+    function bindEvents() {
+      document.getElementById('btnAddOutfit').addEventListener('click', () => openEditModal(null));
+      document.getElementById('emptyAddBtn').addEventListener('click', () => openEditModal(null));
+      document.getElementById('btnExportJson').addEventListener('click', exportJson);
+
+      const importInput = document.getElementById('importJsonInput');
+      importInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) importJson(file);
+        importInput.value = '';
+      });
+
+      document.getElementById('btnResetSample').addEventListener('click', () => {
+        openConfirm(
+          'サンプルデータに初期化',
+          '現在の保存データを消去して、初期サンプル（2件）に戻しますか？',
+          () => {
+            outfits = structuredClone(SAMPLE_OUTFITS);
+            saveOutfits();
+            selectedCategory = 'すべて';
+            renderFilterChips();
+            renderCatalog();
+            closeDetailModal();
+            showToast('サンプルデータに初期化しました。');
+          }
+        );
+      });
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value || '';
+        renderCatalog();
+      });
+
+      document.getElementById('toastClose').addEventListener('click', () => {
+        document.getElementById('toastBanner').classList.add('hidden');
+      });
+
+      // 詳細モーダル
+      document.getElementById('detailCloseBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('detailModal').addEventListener('click', (e) => {
+        if (e.target.id === 'detailModal') closeDetailModal();
+      });
+      document.getElementById('detailEditBtn').addEventListener('click', () => {
+        const target = outfits.find((o) => o.id === currentDetailId);
+        if (target) openEditModal(target);
+      });
+      document.getElementById('detailDeleteBtn').addEventListener('click', () => {
+        const target = outfits.find((o) => o.id === currentDetailId);
+        if (!target) return;
+        openConfirm(
+          'コーデを削除',
+          `「${target.title}」を削除しますか？`,
+          () => {
+            outfits = outfits.filter((o) => o.id !== target.id);
+            saveOutfits();
+            renderCatalog();
+            closeDetailModal();
+            showToast('コーデを削除しました。');
+          }
+        );
+      });
+
+      // 編集モーダル
+      document.getElementById('editCloseBtn').addEventListener('click', closeEditModal);
+      document.getElementById('editCancelBtn').addEventListener('click', closeEditModal);
+      document.getElementById('editModal').addEventListener('click', (e) => {
+        if (e.target.id === 'editModal') closeEditModal();
+      });
+      document.getElementById('outfitForm').addEventListener('submit', handleSaveOutfit);
+
+      document.getElementById('addPartBtn').addEventListener('click', () => {
+        document.getElementById('partsEditorList').appendChild(createPartEditorRow());
+      });
+
+      const editImageFile = document.getElementById('editImageFile');
+      const editImageUrl = document.getElementById('editImageUrl');
+      const editImagePreview = document.getElementById('editImagePreview');
+
+      editImageFile.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          editImageUrl.value = dataUrl;
+          editImagePreview.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      editImageUrl.addEventListener('input', () => {
+        editImagePreview.src = editImageUrl.value.trim() || makePrincessSvgDataUrl();
+      });
+
+      document.getElementById('clearMainImageBtn').addEventListener('click', () => {
+        const sample = makePrincessSvgDataUrl();
+        editImageFile.value = '';
+        editImageUrl.value = sample;
+        editImagePreview.src = sample;
+      });
+
+      // 確認モーダル
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
+      document.getElementById('confirmModal').addEventListener('click', (e) => {
+        if (e.target.id === 'confirmModal') closeConfirm();
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirm();
+        if (typeof cb === 'function') cb();
+      });
+
+      // Escキーでモーダルを閉じる
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!document.getElementById('confirmModal').classList.contains('hidden')) return closeConfirm();
+        if (!document.getElementById('editModal').classList.contains('hidden')) return closeEditModal();
+        if (!document.getElementById('detailModal').classList.contains('hidden')) return closeDetailModal();
+      });
+    }
+
+    // 初期化実行
+    window.addEventListener('DOMContentLoaded', () => {
+      loadOutfits();
+      renderFilterChips();
+      renderCatalog();
+      bindEvents();
+    });
+  </script>
+</body>
+</html>
